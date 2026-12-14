@@ -210,6 +210,22 @@
     }
     .weather-temp { font-size: 2.2rem; font-weight: 800; color: var(--accent); }
 
+    .forecast-3d {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .forecast-day {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 8px;
+      text-align: center;
+      font-size: 0.8rem;
+    }
+    .forecast-day strong { display: block; color: var(--text); margin-bottom: 2px; text-transform: capitalize; }
+    .forecast-day span { color: var(--accent); font-weight: 700; display: block; margin-top: 2px; }
+
     .kv-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.86rem; }
     .kv-item { background: rgba(255, 255, 255, 0.03); padding: 9px 11px; border-radius: 10px; }
     .kv-item span { display: block; font-size: 0.74rem; color: var(--muted); }
@@ -224,7 +240,7 @@
     }
     .moon-emoji { font-size: 3rem; line-height: 1; }
 
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .tab-btn {
       padding: 6px 14px;
       border-radius: 999px;
@@ -277,7 +293,8 @@
     }
 
     .wiki-text { font-size: 0.88rem; color: var(--text); }
-    .wiki-text a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    .wiki-text small { display: block; color: var(--muted); font-size: 0.78rem; margin-top: 2px; }
+    .wiki-text a { color: var(--accent); text-decoration: none; font-weight: 600; font-size: 0.8rem; }
     .wiki-text a:hover { text-decoration: underline; }
 
     .news-item {
@@ -376,7 +393,7 @@
   <section class="grid-3">
     <div class="card">
       <div class="card-header">
-        <div class="card-title">🌤️ Meteo Manfredonia</div>
+        <div class="card-title">🌤️ Meteo Manfredonia (3 Giorni)</div>
         <button class="copy-btn" onclick="copySection('weather')">📋 Copia</button>
       </div>
       <div id="weatherContent">Caricamento meteo...</div>
@@ -652,7 +669,6 @@
     return { name, emoji, ageDays, illumination };
   }
 
-  // Calcolo astronomico locale per Alba e Tramonto (sempre disponibile, per qualsiasi anno)
   function getSunTimes(date, lat, lon) {
     const rad = Math.PI / 180;
     const dayOfYear = getDayOfYear(date);
@@ -661,8 +677,7 @@
     const decRad = declination * rad;
     const cosH = (Math.cos(90.833 * rad) - Math.sin(latRad) * Math.sin(decRad)) / (Math.cos(latRad) * Math.cos(decRad));
     const H = Math.acos(Math.max(-1, Math.min(1, cosH))) / rad;
-    const eqTime = 4 * (lon - 15); // Fuso UTC+1 (15°E)
-    // Verifica ora legale (ultima domenica di marzo - ultima domenica di ottobre)
+    const eqTime = 4 * (lon - 15);
     const dst = date.getTimezoneOffset() === -120 ? 60 : 0;
     const solarNoonMins = 720 - eqTime + dst;
     const sunriseMins = Math.round(solarNoonMins - H * 4);
@@ -693,6 +708,17 @@
   function getWindDirection(deg) {
     const dirs = ["Tramontana (N)", "Grecale (NE)", "Levante (E)", "Scirocco (SE)", "Ostro (S)", "Libeccio (SO)", "Ponente (O)", "Maestrale (NO)"];
     return dirs[Math.round(deg / 45) % 8];
+  }
+
+  function getWeatherIcon(code) {
+    if (code === 0) return "☀️";
+    if (code <= 2) return "🌤️";
+    if (code === 3) return "☁️";
+    if (code <= 48) return "🌫️";
+    if (code <= 67) return "🌧️";
+    if (code <= 77) return "❄️";
+    if (code <= 82) return "🌦️";
+    return "⛈️";
   }
 
   function getWeatherDescription(code) {
@@ -745,7 +771,7 @@
     renderCalendars(date, doy, totalDays, week);
     renderRubriche(date, doy, month, day);
     renderAstro(date, moon);
-    await fetchWeather(date);
+    await fetchWeather3Days();
     await fetchWikipedia(month + 1, day);
     await fetchNews();
   }
@@ -862,63 +888,57 @@
     copyPayloads.food = `🍝 In tavola oggi: ${food.piatto}\nFrutta: ${food.frutta.join(', ')}\nVerdura: ${food.verdura.join(', ')}`;
   }
 
-  async function fetchWeather(date) {
-    const iso = formatDateISO(date);
-    const todayISO = formatDateISO(new Date());
-    const isToday = iso === todayISO;
+  // METEO A 3 GIORNI (OGGI + DOMANI + DOPODOMANI) SENZA STORICO
+  async function fetchWeather3Days() {
     const weatherEl = document.getElementById('weatherContent');
-
     try {
-      // Chiamata separata per previsione/archivio giornaliero + attuale se oggi
-      let url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,wind_speed_10m_max,wind_direction_10m_dominant&timezone=auto&start_date=${iso}&end_date=${iso}`;
-      if (isToday) {
-        url += `¤t=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m`;
-      }
-
-      let res = await fetch(url);
-      // Se la data è nel passato remoto (> 90 giorni fa), usa l'archivio storico Open-Meteo
-      if (!res.ok) {
-        const archiveUrl = `https://archive-api.open-meteo.com/v1/archive?latitude=${LAT}&longitude=${LON}&daily=weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_direction_10m_dominant&timezone=auto&start_date=${iso}&end_date=${iso}`;
-        res = await fetch(archiveUrl);
-      }
-
-      if (!res.ok) throw new Error("Meteo non disponibile");
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}¤t=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max&timezone=Europe%2FRome&forecast_days=3`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Errore meteo");
       const data = await res.json();
 
-      const daily = data.daily;
       const cur = data.current;
-      const tMax = Math.round(daily.temperature_2m_max[0]);
-      const tMin = Math.round(daily.temperature_2m_min[0]);
-      const code = cur ? cur.weather_code : daily.weather_code[0];
-      const currentTemp = cur ? `${Math.round(cur.temperature_2m)}°C` : `${tMax}°C`;
-      const windSpeed = cur ? cur.wind_speed_10m : daily.wind_speed_10m_max[0];
-      const windDir = cur ? cur.wind_direction_10m : daily.wind_direction_10m_dominant[0];
-      const windInfo = `${Math.round(windSpeed)} km/h ${getWindDirection(windDir)}`;
-      const humidity = cur ? `${cur.relative_humidity_2m}%` : "Storico / Prev.";
-      const uv = daily.uv_index_max ? daily.uv_index_max[0] : "N/D";
+      const daily = data.daily;
+      const currentTemp = `${Math.round(cur.temperature_2m)}°C`;
+      const windInfo = `${Math.round(cur.wind_speed_10m)} km/h ${getWindDirection(cur.wind_direction_10m)}`;
+
+      const daysHTML = daily.time.map((dateStr, i) => {
+        const d = new Date(dateStr + 'T12:00:00');
+        const label = i === 0 ? "Oggi" : i === 1 ? "Domani" : d.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' });
+        const icon = getWeatherIcon(daily.weather_code[i]);
+        const min = Math.round(daily.temperature_2m_min[i]);
+        const max = Math.round(daily.temperature_2m_max[i]);
+        return `
+          <div class="forecast-day">
+            <strong>${label}</strong>
+            <div style="font-size:1.3rem;">${icon}</div>
+            <span>${min}° / ${max}°</span>
+          </div>
+        `;
+      }).join('');
 
       weatherEl.innerHTML = `
         <div class="weather-main">
           <div>
-            <div style="font-size:0.82rem; color:var(--muted);">Manfredonia (FG) ${isToday ? '• Live' : ''}</div>
-            <div style="font-weight:700; font-size:1.05rem;">${getWeatherDescription(code)}</div>
+            <div style="font-size:0.82rem; color:var(--muted);">Manfredonia (FG) • Adesso</div>
+            <div style="font-weight:700; font-size:1.05rem;">${getWeatherDescription(cur.weather_code)}</div>
           </div>
           <div class="weather-temp">${currentTemp}</div>
         </div>
         <div class="kv-list">
-          <div class="kv-item"><span>Min / Max</span><strong>${tMin}°C / ${tMax}°C</strong></div>
           <div class="kv-item"><span>Vento</span><strong>${windInfo}</strong></div>
-          <div class="kv-item"><span>Umidità</span><strong>${humidity}</strong></div>
-          <div class="kv-item"><span>Indice UV Max</span><strong>${uv}</strong></div>
+          <div class="kv-item"><span>Umidità / UV</span><strong>${cur.relative_humidity_2m}% • UV ${daily.uv_index_max[0]}</strong></div>
         </div>
+        <div class="forecast-3d">${daysHTML}</div>
       `;
 
-      copyPayloads.weather = `🌤️ Meteo Manfredonia (${date.toLocaleDateString('it-IT')}): ${getWeatherDescription(code)}, Min ${tMin}° / Max ${tMax}°, Vento ${windInfo}.`;
+      copyPayloads.weather = `🌤️ Meteo Manfredonia: Adesso ${currentTemp} (${getWeatherDescription(cur.weather_code)}), Vento ${windInfo}. Prossimi 3 giorni: Oggi ${Math.round(daily.temperature_2m_min[0])}°/${Math.round(daily.temperature_2m_max[0])}°, Domani ${Math.round(daily.temperature_2m_min[1])}°/${Math.round(daily.temperature_2m_max[1])}°, Dopodomani ${Math.round(daily.temperature_2m_min[2])}°/${Math.round(daily.temperature_2m_max[2])}°.`;
     } catch (err) {
-      weatherEl.innerHTML = `<p style="color:var(--muted); font-size:0.88rem;">Previsioni meteo disponibili solo per date dal 1940 fino a +14 giorni da oggi.</p>`;
+      weatherEl.innerHTML = `<p style="color:var(--muted); font-size:0.88rem;">Previsioni meteo momentaneamente non disponibili.</p>`;
     }
   }
 
+  // WIKIPEDIA: EVENTI IN ITALIANO + NATI E MORTI COMPLETI DA ARCHIVIO GLOBALE WIKIPEDIA
   async function fetchWikipedia(month, day) {
     const mm = String(month).padStart(2, '0');
     const dd = String(day).padStart(2, '0');
@@ -926,16 +946,14 @@
     listEl.innerHTML = "Caricamento eventi, nati e morti da Wikipedia...";
 
     try {
-      // Chiamata separata ai 3 endpoint Wikipedia per garantire Eventi, Nati e Morti completi
-      const [evRes, biRes, deRes] = await Promise.all([
+      const [itRes, enRes] = await Promise.all([
         fetch(`https://it.wikipedia.org/api/rest_v1/feed/onthisday/events/${mm}/${dd}`).then(r => r.ok ? r.json() : { events: [] }),
-        fetch(`https://it.wikipedia.org/api/rest_v1/feed/onthisday/births/${mm}/${dd}`).then(r => r.ok ? r.json() : { births: [] }),
-        fetch(`https://it.wikipedia.org/api/rest_v1/feed/onthisday/deaths/${mm}/${dd}`).then(r => r.ok ? r.json() : { deaths: [] })
+        fetch(`https://en.wikipedia.org/api/rest_v1/feed/onthisday/all/${mm}/${dd}`).then(r => r.ok ? r.json() : { births: [], deaths: [] })
       ]);
 
-      wikiData.events = (evRes.events || []).sort((a, b) => b.year - a.year);
-      wikiData.births = (biRes.births || []).sort((a, b) => b.year - a.year);
-      wikiData.deaths = (deRes.deaths || []).sort((a, b) => b.year - a.year);
+      wikiData.events = (itRes.events && itRes.events.length ? itRes.events : (enRes.events || [])).sort((a, b) => b.year - a.year);
+      wikiData.births = (enRes.births || []).sort((a, b) => b.year - a.year);
+      wikiData.deaths = (enRes.deaths || []).sort((a, b) => b.year - a.year);
 
       document.getElementById('countEvents').textContent = wikiData.events.length;
       document.getElementById('countBirths').textContent = wikiData.births.length;
@@ -962,12 +980,17 @@
     listEl.innerHTML = items.map(item => {
       const page = item.pages && item.pages[0];
       const thumb = page && page.thumbnail ? `<img class="wiki-thumb" src="${page.thumbnail.source}" alt="">` : '';
-      const link = page && page.content_urls ? `<a href="${page.content_urls.desktop.page}" target="_blank">Approfondisci ↗</a>` : '';
+      const desc = page && page.description ? `<small>${page.description}</small>` : '';
+      const link = page && page.content_urls ? `<a href="${page.content_urls.desktop.page}" target="_blank">Scheda Wikipedia ↗</a>` : '';
       return `
         <div class="wiki-item">
           <span class="wiki-year">${item.year}</span>
           ${thumb}
-          <div class="wiki-text">${item.text} ${link}</div>
+          <div class="wiki-text">
+            <div>${item.text}</div>
+            ${desc}
+            ${link}
+          </div>
         </div>
       `;
     }).join('');
