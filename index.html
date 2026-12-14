@@ -214,6 +214,7 @@
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
+      margin-top: 4px;
     }
     .forecast-day {
       background: var(--surface-2);
@@ -293,8 +294,7 @@
     }
 
     .wiki-text { font-size: 0.88rem; color: var(--text); }
-    .wiki-text small { display: block; color: var(--muted); font-size: 0.78rem; margin-top: 2px; }
-    .wiki-text a { color: var(--accent); text-decoration: none; font-weight: 600; font-size: 0.8rem; }
+    .wiki-text a { color: var(--accent); text-decoration: none; font-weight: 600; font-size: 0.82rem; }
     .wiki-text a:hover { text-decoration: underline; }
 
     .news-item {
@@ -419,7 +419,7 @@
   <section class="grid-2">
     <div class="card">
       <div class="card-header">
-        <div class="card-title">🏛️ Accadde Oggi nella Storia</div>
+        <div class="card-title">🏛️ Accadde Oggi nella Storia (IT)</div>
         <button class="copy-btn" onclick="copySection('wiki')">📋 Copia Top 5</button>
       </div>
       <div class="tabs">
@@ -427,7 +427,7 @@
         <button class="tab-btn" data-tab="births">🎂 Nati (<span id="countBirths">0</span>)</button>
         <button class="tab-btn" data-tab="deaths">🕯️ Morti (<span id="countDeaths">0</span>)</button>
       </div>
-      <div class="wiki-list" id="wikiList">Caricamento archivio storico da Wikipedia...</div>
+      <div class="wiki-list" id="wikiList">Caricamento archivio storico in italiano...</div>
     </div>
 
     <div class="card">
@@ -482,6 +482,11 @@
   let newsCache = { ansa: [], sport: [] };
   let activeNewsTab = 'ansa';
   let copyPayloads = {};
+
+  const MESI_IT = [
+    "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
+    "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"
+  ];
 
   const SANTI_NOTI = {
     "1-1": { nome: "Maria Santissima Madre di Dio", desc: "Solennità liturgica che apre l'anno civile e celebra la maternità divina di Maria." },
@@ -772,7 +777,7 @@
     renderRubriche(date, doy, month, day);
     renderAstro(date, moon);
     await fetchWeather3Days();
-    await fetchWikipedia(month + 1, day);
+    await fetchWikipediaItalian(month, day);
     await fetchNews();
   }
 
@@ -828,7 +833,10 @@
         <div class="kv-item"><span>Smorfia Napoletana</span><strong>${date.getDate()} (${num1}) • ${date.getMonth()+1} (${num2})</strong></div>
       </div>
     `;
-    copyPayloads.calendars = `📅 Almanacco ${date.toLocaleDateString('it-IT')}\n• Stagione: ${season}\n• Calendario Cinese: ${chinese}\n• Smorfia: ${date.getDate()} (${num1})`;
+    copyPayloads.calendars = `📅 Almanacco ${date.toLocaleDateString('it-IT')}
+• Stagione: ${season}
+• Calendario Cinese: ${chinese}
+• Smorfia: ${date.getDate()} (${num1})`;
   }
 
   function renderRubriche(date, doy, month, day) {
@@ -848,7 +856,10 @@
         <p style="font-size:0.82rem; color:var(--muted);">${prov.origine} — ${prov.nota}</p>
       </div>
     `;
-    copyPayloads.word = `📖 La Parola del Giorno: ${word.parola}\n${word.def}\n\n💬 Proverbio: "${prov.testo}"`;
+    copyPayloads.word = `📖 La Parola del Giorno: ${word.parola}
+${word.def}
+
+💬 Proverbio: "${prov.testo}"`;
 
     const cur = CURIOSITA[doy % CURIOSITA.length];
     const cit = CITAZIONI[doy % CITAZIONI.length];
@@ -865,7 +876,10 @@
         <div style="font-size:0.82rem; color:var(--accent); margin-top:6px; font-weight:600;">— ${cit.autore}</div>
       </div>
     `;
-    copyPayloads.curiosity = `💡 Lo sapevi che: ${cur.titolo}\n${cur.testo}\n\n✨ "${cit.frase}" — ${cit.autore}`;
+    copyPayloads.curiosity = `💡 Lo sapevi che: ${cur.titolo}
+${cur.testo}
+
+✨ "${cit.frase}" — ${cit.autore}`;
 
     const food = STAGIONALITA_MESI[month];
     document.getElementById('foodContent').innerHTML = `
@@ -885,33 +899,35 @@
         <strong style="color:var(--gold);">👨‍🍳 Idea in cucina:</strong> ${food.piatto}
       </div>
     `;
-    copyPayloads.food = `🍝 In tavola oggi: ${food.piatto}\nFrutta: ${food.frutta.join(', ')}\nVerdura: ${food.verdura.join(', ')}`;
+    copyPayloads.food = `🍝 In tavola oggi: ${food.piatto}
+Frutta: ${food.frutta.join(', ')}
+Verdura: ${food.verdura.join(', ')}`;
   }
 
-  // METEO A 3 GIORNI (OGGI + DOMANI + DOPODOMANI) SENZA STORICO
+  // METEO A 3 GIORNI CON PARAMETRI STANDARD GARANTITI
   async function fetchWeather3Days() {
     const weatherEl = document.getElementById('weatherContent');
     try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}¤t=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max&timezone=Europe%2FRome&forecast_days=3`;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current_weather=true&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=Europe%2FRome&forecast_days=3`;
       const res = await fetch(url);
       if (!res.ok) throw new Error("Errore meteo");
       const data = await res.json();
 
-      const cur = data.current;
+      const cw = data.current_weather;
       const daily = data.daily;
-      const currentTemp = `${Math.round(cur.temperature_2m)}°C`;
-      const windInfo = `${Math.round(cur.wind_speed_10m)} km/h ${getWindDirection(cur.wind_direction_10m)}`;
+      const currentTemp = `${Math.round(cw.temperature)}°C`;
+      const windInfo = `${Math.round(cw.windspeed)} km/h ${getWindDirection(cw.winddirection)}`;
 
       const daysHTML = daily.time.map((dateStr, i) => {
         const d = new Date(dateStr + 'T12:00:00');
         const label = i === 0 ? "Oggi" : i === 1 ? "Domani" : d.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' });
-        const icon = getWeatherIcon(daily.weather_code[i]);
+        const icon = getWeatherIcon(daily.weathercode[i]);
         const min = Math.round(daily.temperature_2m_min[i]);
         const max = Math.round(daily.temperature_2m_max[i]);
         return `
           <div class="forecast-day">
             <strong>${label}</strong>
-            <div style="font-size:1.3rem;">${icon}</div>
+            <div style="font-size:1.35rem; margin:2px 0;">${icon}</div>
             <span>${min}° / ${max}°</span>
           </div>
         `;
@@ -920,40 +936,47 @@
       weatherEl.innerHTML = `
         <div class="weather-main">
           <div>
-            <div style="font-size:0.82rem; color:var(--muted);">Manfredonia (FG) • Adesso</div>
-            <div style="font-weight:700; font-size:1.05rem;">${getWeatherDescription(cur.weather_code)}</div>
+            <div style="font-size:0.82rem; color:var(--muted);">Manfredonia (FG) • Live</div>
+            <div style="font-weight:700; font-size:1.05rem;">${getWeatherDescription(cw.weathercode)}</div>
           </div>
           <div class="weather-temp">${currentTemp}</div>
         </div>
         <div class="kv-list">
+          <div class="kv-item"><span>Min / Max Oggi</span><strong>${Math.round(daily.temperature_2m_min[0])}°C / ${Math.round(daily.temperature_2m_max[0])}°C</strong></div>
           <div class="kv-item"><span>Vento</span><strong>${windInfo}</strong></div>
-          <div class="kv-item"><span>Umidità / UV</span><strong>${cur.relative_humidity_2m}% • UV ${daily.uv_index_max[0]}</strong></div>
         </div>
         <div class="forecast-3d">${daysHTML}</div>
       `;
 
-      copyPayloads.weather = `🌤️ Meteo Manfredonia: Adesso ${currentTemp} (${getWeatherDescription(cur.weather_code)}), Vento ${windInfo}. Prossimi 3 giorni: Oggi ${Math.round(daily.temperature_2m_min[0])}°/${Math.round(daily.temperature_2m_max[0])}°, Domani ${Math.round(daily.temperature_2m_min[1])}°/${Math.round(daily.temperature_2m_max[1])}°, Dopodomani ${Math.round(daily.temperature_2m_min[2])}°/${Math.round(daily.temperature_2m_max[2])}°.`;
+      copyPayloads.weather = `🌤️ Meteo Manfredonia: Adesso ${currentTemp} (${getWeatherDescription(cw.weathercode)}), Vento ${windInfo}. Previsioni 3 giorni: Oggi ${Math.round(daily.temperature_2m_min[0])}°/${Math.round(daily.temperature_2m_max[0])}°, Domani ${Math.round(daily.temperature_2m_min[1])}°/${Math.round(daily.temperature_2m_max[1])}°, Dopodomani ${Math.round(daily.temperature_2m_min[2])}°/${Math.round(daily.temperature_2m_max[2])}°.`;
     } catch (err) {
       weatherEl.innerHTML = `<p style="color:var(--muted); font-size:0.88rem;">Previsioni meteo momentaneamente non disponibili.</p>`;
     }
   }
 
-  // WIKIPEDIA: EVENTI IN ITALIANO + NATI E MORTI COMPLETI DA ARCHIVIO GLOBALE WIKIPEDIA
-  async function fetchWikipedia(month, day) {
-    const mm = String(month).padStart(2, '0');
+  // ESTRAZIONE COMPLETA IN ITALIANO DA WIKIPEDIA (EVENTI + NATI + MORTI)
+  async function fetchWikipediaItalian(monthZeroIdx, day) {
+    const mm = String(monthZeroIdx + 1).padStart(2, '0');
     const dd = String(day).padStart(2, '0');
+    const pageTitle = `${day}_${MESI_IT[monthZeroIdx]}`;
     const listEl = document.getElementById('wikiList');
-    listEl.innerHTML = "Caricamento eventi, nati e morti da Wikipedia...";
+    listEl.innerHTML = "Caricamento eventi, nati e morti in italiano da Wikipedia...";
 
     try {
-      const [itRes, enRes] = await Promise.all([
+      const [eventsRes, parseRes] = await Promise.all([
         fetch(`https://it.wikipedia.org/api/rest_v1/feed/onthisday/events/${mm}/${dd}`).then(r => r.ok ? r.json() : { events: [] }),
-        fetch(`https://en.wikipedia.org/api/rest_v1/feed/onthisday/all/${mm}/${dd}`).then(r => r.ok ? r.json() : { births: [], deaths: [] })
+        fetch(`https://it.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(pageTitle)}&prop=text&format=json&origin=*`).then(r => r.json())
       ]);
 
-      wikiData.events = (itRes.events && itRes.events.length ? itRes.events : (enRes.events || [])).sort((a, b) => b.year - a.year);
-      wikiData.births = (enRes.births || []).sort((a, b) => b.year - a.year);
-      wikiData.deaths = (enRes.deaths || []).sort((a, b) => b.year - a.year);
+      wikiData.events = (eventsRes.events || []).sort((a, b) => b.year - a.year);
+
+      // Parsing HTML della pagina italiana del giorno per estrarre Nati e Morti in italiano
+      const htmlString = parseRes && parseRes.parse && parseRes.parse.text ? parseRes.parse.text['*'] : '';
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlString, 'text/html');
+
+      wikiData.births = extractPeopleFromWikiDoc(doc, 'Nati');
+      wikiData.deaths = extractPeopleFromWikiDoc(doc, 'Morti');
 
       document.getElementById('countEvents').textContent = wikiData.events.length;
       document.getElementById('countBirths').textContent = wikiData.births.length;
@@ -968,6 +991,40 @@
     }
   }
 
+  function extractPeopleFromWikiDoc(doc, sectionId) {
+    const results = [];
+    const heading = doc.getElementById(sectionId);
+    if (!heading) return results;
+
+    let el = heading.closest('h2') || heading.parentElement;
+    while (el && el.nextElementSibling) {
+      el = el.nextElementSibling;
+      if (el.tagName === 'H2') break;
+      const lis = el.querySelectorAll('li');
+      lis.forEach(li => {
+        const rawText = li.textContent.replace(/\[\d+\]/g, '').trim();
+        const match = rawText.match(/^(\d{1,4}(?:\s*a\.C\.)?)\s*[-–—]\s*(.+)$/);
+        const firstLink = li.querySelector('a[href^="/wiki/"]:not([title*="1"]):not([title*="2"])');
+        const wikiHref = firstLink ? `https://it.wikipedia.org${firstLink.getAttribute('href')}` : '';
+
+        if (match) {
+          results.push({
+            year: match[1].trim(),
+            text: match[2].trim(),
+            link: wikiHref
+          });
+        } else if (rawText.length > 5) {
+          results.push({
+            year: "•",
+            text: rawText,
+            link: wikiHref
+          });
+        }
+      });
+    }
+    return results.reverse();
+  }
+
   function renderWikiTab(tab) {
     activeWikiTab = tab;
     const listEl = document.getElementById('wikiList');
@@ -980,16 +1037,15 @@
     listEl.innerHTML = items.map(item => {
       const page = item.pages && item.pages[0];
       const thumb = page && page.thumbnail ? `<img class="wiki-thumb" src="${page.thumbnail.source}" alt="">` : '';
-      const desc = page && page.description ? `<small>${page.description}</small>` : '';
-      const link = page && page.content_urls ? `<a href="${page.content_urls.desktop.page}" target="_blank">Scheda Wikipedia ↗</a>` : '';
+      const href = item.link || (page && page.content_urls ? page.content_urls.desktop.page : '');
+      const linkHTML = href ? `<a href="${href}" target="_blank">Scheda Wikipedia ↗</a>` : '';
       return `
         <div class="wiki-item">
           <span class="wiki-year">${item.year}</span>
           ${thumb}
           <div class="wiki-text">
             <div>${item.text}</div>
-            ${desc}
-            ${link}
+            ${linkHTML}
           </div>
         </div>
       `;
