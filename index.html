@@ -954,29 +954,28 @@ Verdura: ${food.verdura.join(', ')}`;
     }
   }
 
-  // ESTRAZIONE COMPLETA IN ITALIANO DA WIKIPEDIA (EVENTI + NATI + MORTI)
+  // ESTRAZIONE COMPLETA IN ITALIANO DA WIKIPEDIA (PAGINE DEDICATE NATI E MORTI)
   async function fetchWikipediaItalian(monthZeroIdx, day) {
     const mm = String(monthZeroIdx + 1).padStart(2, '0');
     const dd = String(day).padStart(2, '0');
-    const pageTitle = `${day}_${MESI_IT[monthZeroIdx]}`;
+    const dayStr = day === 1 ? "1º" : String(day);
+    const meseName = MESI_IT[monthZeroIdx];
+    const natiPage = `Nati_il_${dayStr}_${meseName}`;
+    const mortiPage = `Morti_il_${dayStr}_${meseName}`;
+
     const listEl = document.getElementById('wikiList');
     listEl.innerHTML = "Caricamento eventi, nati e morti in italiano da Wikipedia...";
 
     try {
-      const [eventsRes, parseRes] = await Promise.all([
+      const [eventsRes, natiRes, mortiRes] = await Promise.all([
         fetch(`https://it.wikipedia.org/api/rest_v1/feed/onthisday/events/${mm}/${dd}`).then(r => r.ok ? r.json() : { events: [] }),
-        fetch(`https://it.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(pageTitle)}&prop=text&format=json&origin=*`).then(r => r.json())
+        fetch(`https://it.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(natiPage)}&prop=text&format=json&origin=*`).then(r => r.json()),
+        fetch(`https://it.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(mortiPage)}&prop=text&format=json&origin=*`).then(r => r.json())
       ]);
 
       wikiData.events = (eventsRes.events || []).sort((a, b) => b.year - a.year);
-
-      // Parsing HTML della pagina italiana del giorno per estrarre Nati e Morti in italiano
-      const htmlString = parseRes && parseRes.parse && parseRes.parse.text ? parseRes.parse.text['*'] : '';
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(htmlString, 'text/html');
-
-      wikiData.births = extractPeopleFromWikiDoc(doc, 'Nati');
-      wikiData.deaths = extractPeopleFromWikiDoc(doc, 'Morti');
+      wikiData.births = parseDedicatedPeoplePage(natiRes);
+      wikiData.deaths = parseDedicatedPeoplePage(mortiRes);
 
       document.getElementById('countEvents').textContent = wikiData.events.length;
       document.getElementById('countBirths').textContent = wikiData.births.length;
@@ -991,38 +990,32 @@ Verdura: ${food.verdura.join(', ')}`;
     }
   }
 
-  function extractPeopleFromWikiDoc(doc, sectionId) {
+  function parseDedicatedPeoplePage(apiRes) {
     const results = [];
-    const heading = doc.getElementById(sectionId);
-    if (!heading) return results;
+    const htmlString = apiRes && apiRes.parse && apiRes.parse.text ? apiRes.parse.text['*'] : '';
+    if (!htmlString) return results;
 
-    let el = heading.closest('.mw-heading') || heading.closest('h2') || heading.parentElement;
-    while (el && el.nextElementSibling) {
-      el = el.nextElementSibling;
-      if (el.tagName === 'H2' || (el.classList && el.classList.contains('mw-heading2'))) break;
-      const lis = el.querySelectorAll('li');
-      lis.forEach(li => {
-        const rawText = li.textContent.replace(/\[\d+\]/g, '').trim();
-        const match = rawText.match(/^(\d{1,4}(?:\s*a\.C\.)?)\s*[-–—]\s*(.+)$/);
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(htmlString, 'text/html');
+    const content = doc.querySelector('.mw-parser-output');
+    if (!content) return results;
+
+    const lis = content.querySelectorAll('ul > li');
+    lis.forEach(li => {
+      if (li.closest('.navbox') || li.closest('.catlinks') || li.closest('#toc')) return;
+      const rawText = li.textContent.replace(/\[\d+\]/g, '').trim();
+      const match = rawText.match(/^(\d{1,4}(?:\s*a\.C\.)?)\s*[-–—]\s*(.+)$/);
+      if (match) {
         const links = Array.from(li.querySelectorAll('a[href^="/wiki/"]'));
         const personLink = links.find(a => !/^\d+$/.test(a.textContent.trim())) || links[0];
         const wikiHref = personLink ? `https://it.wikipedia.org${personLink.getAttribute('href')}` : '';
-
-        if (match) {
-          results.push({
-            year: match[1].trim(),
-            text: match[2].trim(),
-            link: wikiHref
-          });
-        } else if (rawText.length > 5) {
-          results.push({
-            year: "•",
-            text: rawText,
-            link: wikiHref
-          });
-        }
-      });
-    }
+        results.push({
+          year: match[1].trim(),
+          text: match[2].trim(),
+          link: wikiHref
+        });
+      }
+    });
     return results.reverse();
   }
 
