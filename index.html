@@ -996,16 +996,17 @@ Verdura: ${food.verdura.join(', ')}`;
     const heading = doc.getElementById(sectionId);
     if (!heading) return results;
 
-    let el = heading.closest('h2') || heading.parentElement;
+    let el = heading.closest('.mw-heading') || heading.closest('h2') || heading.parentElement;
     while (el && el.nextElementSibling) {
       el = el.nextElementSibling;
-      if (el.tagName === 'H2') break;
+      if (el.tagName === 'H2' || (el.classList && el.classList.contains('mw-heading2'))) break;
       const lis = el.querySelectorAll('li');
       lis.forEach(li => {
         const rawText = li.textContent.replace(/\[\d+\]/g, '').trim();
         const match = rawText.match(/^(\d{1,4}(?:\s*a\.C\.)?)\s*[-–—]\s*(.+)$/);
-        const firstLink = li.querySelector('a[href^="/wiki/"]:not([title*="1"]):not([title*="2"])');
-        const wikiHref = firstLink ? `https://it.wikipedia.org${firstLink.getAttribute('href')}` : '';
+        const links = Array.from(li.querySelectorAll('a[href^="/wiki/"]'));
+        const personLink = links.find(a => !/^\d+$/.test(a.textContent.trim())) || links[0];
+        const wikiHref = personLink ? `https://it.wikipedia.org${personLink.getAttribute('href')}` : '';
 
         if (match) {
           results.push({
